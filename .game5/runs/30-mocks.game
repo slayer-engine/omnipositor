@@ -1,0 +1,2 @@
+# generated mocks for this repo; mockgen is pinned in go.mod as a tool.
+mocks . :: go tool mockgen -write_command_comment=false -source=omnipositor/compositor.go -destination=omnipositor/light_mock_test.go -package=omnipositor

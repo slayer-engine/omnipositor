@@ -1,0 +1,41 @@
+fingerprint 2
+commit 29c4ec9a04cddeb3d3d4148037d4237b31c2a281
+tree e8861f81b4b03df8a1acdb98a53b3a27547af02e
+dirty false
+package . code 2149 tests 3533 statements 1014 covered 830 coverage 81.9 declared 97 packages-passed 1
+package cmd/omnipositor code 1657 tests 2553 statements 837 covered 711 coverage 84.9 declared 80 packages-passed 1
+package compare code 344 tests 475 statements 191 covered 179 coverage 93.7 declared 25 packages-passed 1
+package cues code 741 tests 637 statements 295 covered 295 coverage 100.0 declared 22 packages-passed 1
+package develop code 74 tests 147 statements 25 covered 25 coverage 100.0 declared 6 packages-passed 1
+package encoder code 343 tests 798 statements 171 covered 166 coverage 97.1 declared 23 packages-passed 1
+package gpudevelop code 357 tests 685 statements 110 covered 0 coverage 0.0 declared 17 packages-passed 0
+package gpulights code 1385 tests 332 statements 706 covered 0 coverage 0.0 declared 17 packages-passed 0
+package gpumatte code 638 tests 609 statements 300 covered 0 coverage 0.0 declared 12 packages-passed 0
+package gpumist code 871 tests 343 statements 373 covered 0 coverage 0.0 declared 6 packages-passed 0
+package gpuocean code 1406 tests 526 statements 683 covered 0 coverage 0.0 declared 29 packages-passed 0
+package identity code 729 tests 1752 statements 358 covered 336 coverage 93.9 declared 41 packages-passed 1
+package lights code 2999 tests 3365 statements 1512 covered 1489 coverage 98.5 declared 108 packages-passed 1
+package matte code 220 tests 293 statements 114 covered 110 coverage 96.5 declared 13 packages-passed 1
+package mist code 326 tests 316 statements 165 covered 160 coverage 97.0 declared 9 packages-passed 1
+package ocean code 396 tests 418 statements 180 covered 175 coverage 97.2 declared 17 packages-passed 1
+package oraclebench code 976 tests 834 statements 415 covered 407 coverage 98.1 declared 30 packages-passed 1
+package oraclebench/instrument code 170 tests 314 statements 74 covered 72 coverage 97.3 declared 12 packages-passed 1
+package settings code 419 tests 534 statements 140 covered 137 coverage 97.9 declared 16 packages-passed 1
+total code 16200 tests 18464 statements 7663 covered 5092 coverage 66.4 declared 580 packages-passed 14 packages 19
+sha256 1c7d19b588130fd5495cff0875d6c2213af9cb90d72738cce3a33b78fa991d42
+
+unhashed
+timing . 5.704s
+timing cmd/omnipositor 3.265s
+timing compare 0.156s
+timing cues 0.179s
+timing develop 0.167s
+timing encoder 0.714s
+timing identity 3.745s
+timing lights 0.562s
+timing matte 0.168s
+timing mist 0.216s
+timing ocean 1.798s
+timing oraclebench 0.215s
+timing oraclebench/instrument 0.419s
+timing settings 0.243s
