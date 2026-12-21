@@ -1,6 +1,6 @@
 fingerprint 2
-commit 29c4ec9a04cddeb3d3d4148037d4237b31c2a281
-tree e8861f81b4b03df8a1acdb98a53b3a27547af02e
+commit 10816eee145648ed46c427dbc36cf41b33becfc2
+tree 5226ac5ef094d28e295cf0e6d526d8d96cadbc66
 dirty false
 package . code 2149 tests 3533 statements 1014 covered 830 coverage 81.9 declared 97 packages-passed 1
 package cmd/omnipositor code 1657 tests 2553 statements 837 covered 711 coverage 84.9 declared 80 packages-passed 1
@@ -22,20 +22,20 @@ package oraclebench code 976 tests 834 statements 415 covered 407 coverage 98.1 
 package oraclebench/instrument code 170 tests 314 statements 74 covered 72 coverage 97.3 declared 12 packages-passed 1
 package settings code 419 tests 534 statements 140 covered 137 coverage 97.9 declared 16 packages-passed 1
 total code 16200 tests 18464 statements 7663 covered 5092 coverage 66.4 declared 580 packages-passed 14 packages 19
-sha256 1c7d19b588130fd5495cff0875d6c2213af9cb90d72738cce3a33b78fa991d42
+sha256 d0f7d48167f5532b0a166867c733945f0388121c2aa94c4b00e4f568b1e799a1
 
 unhashed
-timing . 5.704s
-timing cmd/omnipositor 3.265s
-timing compare 0.156s
-timing cues 0.179s
-timing develop 0.167s
-timing encoder 0.714s
-timing identity 3.745s
-timing lights 0.562s
-timing matte 0.168s
-timing mist 0.216s
-timing ocean 1.798s
-timing oraclebench 0.215s
-timing oraclebench/instrument 0.419s
-timing settings 0.243s
+timing . 11.670s
+timing cmd/omnipositor 6.878s
+timing compare 0.237s
+timing cues 0.259s
+timing develop 0.255s
+timing encoder 1.517s
+timing identity 6.871s
+timing lights 1.394s
+timing matte 0.391s
+timing mist 0.332s
+timing ocean 3.596s
+timing oraclebench 0.190s
+timing oraclebench/instrument 0.360s
+timing settings 0.435s
