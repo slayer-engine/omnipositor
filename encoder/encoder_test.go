@@ -676,3 +676,17 @@ func TestAbortAndStartupFailure(t *testing.T) {
 	}
 	noTemporary(t, cfg.Output)
 }
+
+// TestH264
+//
+//	tests: arguments
+//	behaviour: H.264 is silent and leaves the default HEVC command unchanged
+//	added: 2026-12-29
+func TestH264(t *testing.T) {
+	for _, h := range []bool{true, false} {
+		s := strings.Join(arguments(Config{Width: 32, Height: 24, PreserveSize: true, FPS: 24, H264: h}, "out.mp4"), " ")
+		if !strings.Contains(s, "pad=32:24:0:0") || !strings.Contains(s, " -an ") || strings.Contains(s, "libx264") != h || strings.Contains(s, "hevc_videotoolbox") == h {
+			t.Fatal(s)
+		}
+	}
+}

@@ -2,6 +2,8 @@ package compare
 
 import (
 	"bufio"
+	"bytes"
+	"crypto/sha256"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -16,7 +18,24 @@ import (
 	"github.com/slayer-engine/scrith/render/frame"
 )
 
-const pixelLimit = 4096 * 4096
+const (
+	pixelLimit        = 4096 * 4096
+	maxPNGHeaderBytes = 1 << 20
+)
+
+type boundedPrefix struct {
+	limit int
+	data  []byte
+}
+
+// Write appends p up to limit bytes and returns an error if exceeded.
+func (b *boundedPrefix) Write(p []byte) (int, error) {
+	if len(p) > b.limit-len(b.data) {
+		return 0, fmt.Errorf("PNG header exceeds %d bytes", b.limit)
+	}
+	b.data = append(b.data, p...)
+	return len(p), nil
+}
 
 type Result struct {
 	Width             int
@@ -114,11 +133,11 @@ func CompareImages(oracle, candidate image.Image) (Result, error) {
 // differencePath is not empty it writes the difference image there as a new
 // file, refusing one that exists and removing it if writing fails.
 func ComparePNG(oraclePath, candidatePath, differencePath string) (Result, error) {
-	oracle, err := readPNG(oraclePath)
+	oracle, _, err := ReadPNG(oraclePath)
 	if err != nil {
 		return Result{}, err
 	}
-	candidate, err := readPNG(candidatePath)
+	candidate, _, err := ReadPNG(candidatePath)
 	if err != nil {
 		return Result{}, err
 	}
@@ -150,11 +169,11 @@ func ComparePNG(oraclePath, candidatePath, differencePath string) (Result, error
 // peak, within one means within a 255th of it, and the histogram and the
 // difference image are scaled to the largest difference.
 func CompareRaw(oraclePath, candidatePath string) (RawResult, error) {
-	oracle, err := readRawFile(oraclePath)
+	oracle, _, err := ReadRawFile(oraclePath)
 	if err != nil {
 		return RawResult{}, err
 	}
-	candidate, err := readRawFile(candidatePath)
+	candidate, _, err := ReadRawFile(candidatePath)
 	if err != nil {
 		return RawResult{}, err
 	}
@@ -212,53 +231,53 @@ func CompareRaw(oraclePath, candidatePath string) (RawResult, error) {
 	return result, nil
 }
 
-// readRawFile reads a colour PFM file into a frame. It needs the PF marker,
-// a size and a scale; a negative scale means little-endian samples, and each
-// sample is multiplied by the size of the scale. Rows are stored bottom first.
-// It refuses files that are not regular, too big or short of pixels.
-func readRawFile(path string) (*frame.Frame, error) {
+// ReadRawFile reads a colour PFM file into a frame and returns the SHA-256 of
+// the decoded bytes in a single pass. It needs the PF marker, a size and a
+// scale; a negative scale means little-endian samples, and each sample is
+// multiplied by the size of the scale. Rows are stored bottom first. It refuses
+// files that are not regular, too big, short of pixels or modified during read.
+func ReadRawFile(path string) (*frame.Frame, [32]byte, error) {
+	var zero [32]byte
 	file, err := openRegular(path)
 	if err != nil {
-		return nil, fmt.Errorf("compare: open raw %q: %w", path, err)
+		return nil, zero, fmt.Errorf("compare: open raw %q: %w", path, err)
 	}
 	defer file.Close()
-	reader := bufio.NewReader(file)
-	for line := 0; line < 3; line++ {
-		if _, err := reader.ReadSlice('\n'); err != nil {
-			return nil, fmt.Errorf("compare: raw %q has an invalid or oversized header: %w", path, err)
+	before, err := file.Stat()
+	if err != nil {
+		return nil, zero, fmt.Errorf("compare: inspect raw %q: %w", path, err)
+	}
+	hash := sha256.New()
+	reader := bufio.NewReader(io.TeeReader(file, hash))
+	var lines [3]string
+	var headerBytes int64
+	for i := range lines {
+		line, err := reader.ReadSlice('\n')
+		if err != nil {
+			return nil, zero, fmt.Errorf("compare: raw %q has an invalid or oversized header: %w", path, err)
 		}
+		headerBytes += int64(len(line))
+		lines[i] = string(line)
 	}
-	if _, err := file.Seek(0, 0); err != nil {
-		return nil, fmt.Errorf("compare: inspect raw %q: %w", path, err)
-	}
-	reader.Reset(file)
 	var marker string
-	if _, err := fmt.Fscanln(reader, &marker); err != nil || marker != "PF" {
-		return nil, fmt.Errorf("compare: raw %q is not a colour PFM", path)
+	if _, err := fmt.Sscanln(lines[0], &marker); err != nil || marker != "PF" {
+		return nil, zero, fmt.Errorf("compare: raw %q is not a colour PFM", path)
 	}
 	var width, height int
-	if _, err := fmt.Fscanln(reader, &width, &height); err != nil || width < 1 || height < 1 {
-		return nil, fmt.Errorf("compare: raw %q has invalid dimensions", path)
+	if _, err := fmt.Sscanln(lines[1], &width, &height); err != nil || width < 1 || height < 1 {
+		return nil, zero, fmt.Errorf("compare: raw %q has invalid dimensions", path)
 	}
 	var scale float64
-	if _, err := fmt.Fscanln(reader, &scale); err != nil || scale == 0 || math.IsNaN(scale) || math.IsInf(scale, 0) {
-		return nil, fmt.Errorf("compare: raw %q has invalid scale", path)
+	if _, err := fmt.Sscanln(lines[2], &scale); err != nil || scale == 0 || math.IsNaN(scale) || math.IsInf(scale, 0) {
+		return nil, zero, fmt.Errorf("compare: raw %q has invalid scale", path)
 	}
 	factor := math.Abs(scale)
 	if height > pixelLimit || width > pixelLimit/height {
-		return nil, fmt.Errorf("compare: raw %q exceeds the image ceiling", path)
+		return nil, zero, fmt.Errorf("compare: raw %q exceeds the image ceiling", path)
 	}
-	position, err := file.Seek(0, 1)
-	if err != nil {
-		return nil, fmt.Errorf("compare: inspect raw %q: %w", path, err)
-	}
-	info, err := file.Stat()
-	if err != nil {
-		return nil, fmt.Errorf("compare: inspect raw %q: %w", path, err)
-	}
-	headerBytes := position - int64(reader.Buffered())
-	if !info.Mode().IsRegular() || info.Size()-headerBytes < int64(width)*int64(height)*12 {
-		return nil, fmt.Errorf("compare: raw %q ends before its pixels do", path)
+	pixelBytes := int64(width) * int64(height) * 12
+	if !before.Mode().IsRegular() || before.Size()-headerBytes < pixelBytes {
+		return nil, zero, fmt.Errorf("compare: raw %q ends before its pixels do", path)
 	}
 	var order binary.ByteOrder = binary.BigEndian
 	if scale < 0 {
@@ -268,7 +287,7 @@ func readRawFile(path string) (*frame.Frame, error) {
 	row := make([]byte, width*12)
 	for y := height - 1; y >= 0; y-- {
 		if _, err := io.ReadFull(reader, row); err != nil {
-			return nil, fmt.Errorf("compare: raw %q ends before its pixels do: %w", path, err)
+			return nil, zero, fmt.Errorf("compare: raw %q ends before its pixels do: %w", path, err)
 		}
 		for x := 0; x < width; x++ {
 			index := x * 12
@@ -283,32 +302,65 @@ func readRawFile(path string) (*frame.Frame, error) {
 			result.Set(x, y, pixel)
 		}
 	}
-	return result, nil
+	extraLimit := max(int64(0), before.Size()-headerBytes-pixelBytes)
+	extra, err := io.Copy(io.Discard, io.LimitReader(reader, extraLimit+1))
+	if err != nil {
+		return nil, zero, fmt.Errorf("compare: read raw %q: %w", path, err)
+	}
+	after, err := file.Stat()
+	if err != nil {
+		return nil, zero, fmt.Errorf("compare: inspect raw %q: %w", path, err)
+	}
+	if extra > extraLimit || after.Size() != before.Size() || !after.ModTime().Equal(before.ModTime()) {
+		return nil, zero, fmt.Errorf("compare: raw %q changed while reading", path)
+	}
+	var digest [32]byte
+	copy(digest[:], hash.Sum(nil))
+	return result, digest, nil
 }
 
-// readPNG decodes the PNG file at path, which must be regular. It checks the
-// size in the header against the pixel limit before decoding the pixels.
-func readPNG(path string) (image.Image, error) {
+// ReadPNG decodes the PNG file at path, which must be regular, and returns the
+// SHA-256 of the decoded byte stream in a single pass. It captures at most
+// maxPNGHeaderBytes while checking the header so Decode consumes the exact
+// validated bytes without seeking or unbounded buffering.
+func ReadPNG(path string) (image.Image, [32]byte, error) {
+	var zero [32]byte
 	file, err := openRegular(path)
 	if err != nil {
-		return nil, fmt.Errorf("compare: open PNG %q: %w", path, err)
+		return nil, zero, fmt.Errorf("compare: open PNG %q: %w", path, err)
 	}
 	defer file.Close()
-	config, err := png.DecodeConfig(file)
+	before, err := file.Stat()
 	if err != nil {
-		return nil, fmt.Errorf("compare: decode PNG %q: %w", path, err)
+		return nil, zero, fmt.Errorf("compare: inspect PNG %q: %w", path, err)
+	}
+	prefix := boundedPrefix{limit: maxPNGHeaderBytes}
+	config, err := png.DecodeConfig(io.TeeReader(file, &prefix))
+	if err != nil {
+		return nil, zero, fmt.Errorf("compare: decode PNG %q: %w", path, err)
 	}
 	if config.Width < 1 || config.Height < 1 || config.Height > pixelLimit || config.Width > pixelLimit/config.Height {
-		return nil, fmt.Errorf("compare: PNG %q exceeds the image ceiling", path)
+		return nil, zero, fmt.Errorf("compare: PNG %q exceeds the image ceiling", path)
 	}
-	if _, err := file.Seek(0, 0); err != nil {
-		return nil, fmt.Errorf("compare: seek PNG %q: %w", path, err)
-	}
-	img, err := png.Decode(file)
+	hash := sha256.New()
+	stream := io.TeeReader(io.MultiReader(bytes.NewReader(prefix.data), file), hash)
+	img, err := png.Decode(stream)
 	if err != nil {
-		return nil, fmt.Errorf("compare: decode PNG %q: %w", path, err)
+		return nil, zero, fmt.Errorf("compare: decode PNG %q: %w", path, err)
 	}
-	return img, nil
+	if _, err := io.Copy(io.Discard, io.LimitReader(stream, before.Size()+1)); err != nil {
+		return nil, zero, fmt.Errorf("compare: read PNG %q: %w", path, err)
+	}
+	after, err := file.Stat()
+	if err != nil {
+		return nil, zero, fmt.Errorf("compare: inspect PNG %q: %w", path, err)
+	}
+	if after.Size() != before.Size() || !after.ModTime().Equal(before.ModTime()) {
+		return nil, zero, fmt.Errorf("compare: PNG %q changed while reading", path)
+	}
+	var digest [32]byte
+	copy(digest[:], hash.Sum(nil))
+	return img, digest, nil
 }
 
 // openRegular opens path for reading without blocking, so a pipe cannot stall

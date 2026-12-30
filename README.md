@@ -4,7 +4,7 @@ _A Moonlake frame from Omnipositor’s CPU pipeline, with mist, light beams, and
 
 # Omnipositor
 
-**[Slayer set adapter](SCENE.md)** · **[Profiling](PROFILE.md)** · **[Package map](PACKAGE.md)** · **[Slayer engine](https://github.com/slayer-engine/slayer)**
+**[Linear layers](LAYERS.md)** · **[Slayer set adapter](SCENE.md)** · **[Profiling](PROFILE.md)** · **[Package map](PACKAGE.md)** · **[Slayer engine](https://github.com/slayer-engine/slayer)**
 
 Omnipositor (`github.com/slayer-engine/omnipositor`) combines layers into
 finished frames. It provides a [Slayer set adapter](SCENE.md) and a separate

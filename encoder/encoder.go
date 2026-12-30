@@ -19,6 +19,8 @@ const MaxPixels = 32 << 20
 const MaxFrames = 1 << 20
 
 type Config struct {
+	PreserveSize    bool
+	H264            bool
 	FFmpeg          string
 	Output          string
 	Width           int
@@ -87,10 +89,10 @@ func newEncoder(ctx context.Context, config Config, command func(context.Context
 		return nil, fmt.Errorf("encoder: %w", err)
 	}
 	// The width must be even, for the film's halved colour. The height
-	// need not be: the picture is padded to a height that sixteen
+	// need not be unless PreserveSize is set. By default the picture is padded to a height that sixteen
 	// divides before it is encoded, which is even whatever came in. The
 	// preview's frames are 751 tall.
-	if config.Width <= 0 || config.Height <= 0 || config.Width%2 != 0 || config.Width > MaxPixels/config.Height {
+	if config.Width <= 0 || config.Height <= 0 || config.Width%2 != 0 || (config.PreserveSize && config.Height%2 != 0) || config.Width > MaxPixels/config.Height {
 		return nil, fmt.Errorf("encoder: dimensions must be positive, the width even, at most %d pixels", MaxPixels)
 	}
 	if config.FrameCount <= 0 || config.FrameCount > MaxFrames {
@@ -161,11 +163,18 @@ func newEncoder(ctx context.Context, config Config, command func(context.Context
 }
 
 // arguments builds the ffmpeg command line: raw RGBA frames on standard input
-// at c.FPS, padded with black to a height that sixteen divides, encoded as HEVC
-// with VideoToolbox into an MP4 at temporary. The bitrate is higher above 2048
+// at c.FPS, padded with black to a height that sixteen divides, encoded as HEVC by default
+// or H.264 on request into an MP4 at temporary. The bitrate is higher above 2048
 // pixels wide.
 func arguments(c Config, temporary string) []string {
+	codec, tag := "hevc_videotoolbox", "hvc1"
+	if c.H264 {
+		codec, tag = "libx264", "avc1"
+	}
 	height := (c.Height + 15) / 16 * 16
+	if c.PreserveSize {
+		height = c.Height
+	}
 	bitrate, maxrate, buffer := "20M", "30M", "40M"
 	if c.Width > 2048 {
 		bitrate, maxrate, buffer = "60M", "90M", "120M"
@@ -175,7 +184,7 @@ func arguments(c Config, temporary string) []string {
 		"-f", "rawvideo", "-pixel_format", "rgba", "-video_size", fmt.Sprintf("%dx%d", c.Width, c.Height),
 		"-framerate", strconv.FormatFloat(c.FPS, 'f', -1, 64), "-i", "pipe:0", "-map", "0:v:0", "-an", "-frames:v", strconv.Itoa(c.FrameCount),
 		"-vf", fmt.Sprintf("pad=%d:%d:0:%d:black,scale=iw:ih:out_color_matrix=bt709:out_range=tv,format=yuv420p", c.Width, height, (height-c.Height)/2),
-		"-c:v", "hevc_videotoolbox", "-profile:v", "main", "-tag:v", "hvc1",
+		"-c:v", codec, "-profile:v", "main", "-tag:v", tag,
 		"-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-color_range", "tv",
 		"-b:v", bitrate, "-maxrate", maxrate, "-bufsize", buffer, "-g", "48", "-movflags", "+faststart", "-f", "mp4", temporary,
 	}

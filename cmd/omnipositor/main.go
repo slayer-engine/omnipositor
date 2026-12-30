@@ -37,6 +37,7 @@ func tool() *pzm.Tool {
 		pzm.Switch("check", verb.NoShort, "require 99.9% within one code value and PSNR at least 45 dB; PNG only"))
 	declareStretch(made)
 	declareScene(made)
+	declareLayers(made)
 	return made
 }
 

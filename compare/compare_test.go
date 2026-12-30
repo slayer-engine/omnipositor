@@ -1,6 +1,7 @@
 package compare
 
 import (
+	"crypto/sha256"
 	"encoding/binary"
 	"fmt"
 	"hash/crc32"
@@ -85,6 +86,11 @@ func TestCompareImagesRejectsDifferentSizes(t *testing.T) {
 	}
 }
 
+// TestComparePNGWritesDifference
+//
+//	tests: ReadPNG, ComparePNG
+//	behaviour: checked PNG inputs can be compared
+//	added: 2026-12-29
 func TestComparePNGWritesDifference(t *testing.T) {
 	dir := t.TempDir()
 	a := filepath.Join(dir, "a.png")
@@ -114,6 +120,13 @@ func TestComparePNGWritesDifference(t *testing.T) {
 	pixel := color.RGBAModel.Convert(decoded.At(0, 0)).(color.RGBA)
 	if pixel.R != 255 || pixel.G != 0 || pixel.B != 0 {
 		t.Fatalf("difference image pixel = %v", pixel)
+	}
+	rawA, err := os.ReadFile(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, sum, err := ReadPNG(a); err != nil || sum != sha256.Sum256(rawA) {
+		t.Fatalf("ReadPNG hash = %x, want %x, err = %v", sum, sha256.Sum256(rawA), err)
 	}
 }
 
@@ -151,6 +164,32 @@ func TestComparePNGRejectsOversizedHeader(t *testing.T) {
 	}
 }
 
+// TestComparePNGRejectsOversizedPrefix
+//
+//	tests: ReadPNG, boundedPrefix.Write
+//	behaviour: paletted PNGs with oversized ancillary chunks fail before buffering unboundedly
+//	anti-test of: TestComparePNGWritesDifference
+//	added: 2026-12-29
+func TestComparePNGRejectsOversizedPrefix(t *testing.T) {
+	directory := t.TempDir()
+	path := filepath.Join(directory, "huge-prefix.png")
+	// 1x1 paletted PNG IHDR followed by an ancillary chunk larger than maxPNGHeaderBytes.
+	data := []byte{137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 'I', 'H', 'D', 'R', 0, 0, 0, 1, 0, 0, 0, 1, 8, 3, 0, 0, 0, 0, 0, 0, 0}
+	binary.BigEndian.PutUint32(data[29:], crc32.ChecksumIEEE(data[12:29]))
+	chunkLen := maxPNGHeaderBytes + 64
+	chunk := make([]byte, 12+chunkLen)
+	binary.BigEndian.PutUint32(chunk[0:4], uint32(chunkLen))
+	copy(chunk[4:8], "tEXt")
+	binary.BigEndian.PutUint32(chunk[8+chunkLen:], crc32.ChecksumIEEE(chunk[4:8+chunkLen]))
+	data = append(data, chunk...)
+	if err := os.WriteFile(path, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := ReadPNG(path); err == nil || !strings.Contains(err.Error(), "header exceeds") {
+		t.Fatalf("oversized prefix error: %v", err)
+	}
+}
+
 func TestComparePNGRejectsDirectory(t *testing.T) {
 	directory := t.TempDir()
 	if _, err := ComparePNG(directory, directory, ""); err == nil || !strings.Contains(err.Error(), "regular") {
@@ -174,6 +213,11 @@ func TestComparePNGRejectsBadInput(t *testing.T) {
 	}
 }
 
+// TestCompareRaw
+//
+//	tests: ReadRawFile, CompareRaw
+//	behaviour: linear files keep their pixel differences
+//	added: 2026-12-29
 func TestCompareRaw(t *testing.T) {
 	dir := t.TempDir()
 	a := filepath.Join(dir, "a.pfm")
@@ -208,6 +252,13 @@ func TestCompareRaw(t *testing.T) {
 	}
 	if result.FractionWithinOne != 0 || result.Histogram[255] != 1 || result.Difference.RGBAAt(1, 0).B != 255 {
 		t.Fatalf("raw difference metrics: within=%v histogram=%v difference=%v", result.FractionWithinOne, result.Histogram[255], result.Difference.RGBAAt(1, 0))
+	}
+	rawA, err := os.ReadFile(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, sum, err := ReadRawFile(a); err != nil || sum != sha256.Sum256(rawA) {
+		t.Fatalf("ReadRawFile hash = %x, want %x, err = %v", sum, sha256.Sum256(rawA), err)
 	}
 }
 
